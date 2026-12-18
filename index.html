@@ -288,15 +288,16 @@ const PWM_MIN = 0.02, PWM_MAX = 0.98;
 /* RMS-normalisering av puls: smal puls skal ikke bli svakere, bare annen klang */
 const pwmNorm = w => { w = clamp(w, PWM_MIN, PWM_MAX); return Math.min(2, 0.25 / Math.sqrt(w * (1 - w))); };
 /* Generell "PWM" for ALLE bølgeformer: w = bredde (0.5 = ren bølgeform).
-   Skaleres ekstra hardt (x1.6) slik at ekstreme innstillinger blir DRØYE.
-   ph = fase 0..1. Square blir puls, sag/trekant blir asymmetriske, sinus blir skjev + ekstra harmonisk. */
+   Skaleres litt ekstra (x1.3) slik at ytterpunktene blir DRØYE, men formen holder seg gjenkjennelig.
+   ph = fase 0..1. Square blir puls, sag/trekant blir asymmetriske, sinus blir glatt skjev (power-skew). */
 function waveSample(wave, ph, w){
-  w = clamp(0.5 + (w - 0.5) * 1.6, PWM_MIN, PWM_MAX);
+  w = clamp(0.5 + (w - 0.5) * 1.3, PWM_MIN, PWM_MAX);
   if (wave === "square") return ph < w ? 1 : -1;
   if (wave === "sine"){
-    const a = ph < w ? (ph / w) * Math.PI : Math.PI + ((ph - w) / (1 - w)) * Math.PI;
-    const bite = Math.abs(2 * w - 1);
-    return Math.sin(a) + 0.45 * bite * Math.sin(2 * a);   // ekstra overtoner ved ekstrem bredde
+    // glatt fase-warp: phS = ph + a*sin(2πph)/2π, |a|≤0.96 → alltid monoton, ingen spikes
+    const a = (w - 0.5) * 2;
+    const phS = ph + a * Math.sin(2 * Math.PI * ph) / (2 * Math.PI);
+    return Math.sin(2 * Math.PI * phS);
   }
   // saw & triangle: stiger over w, faller over 1-w  (w=0.5 → symmetrisk)
   return ph < w ? -1 + 2 * (ph / w) : 1 - 2 * ((ph - w) / (1 - w));
