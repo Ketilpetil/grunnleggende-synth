@@ -369,6 +369,7 @@ function setPattern(list){
 let ctx = null, master, comp, analyser, driveNode, delayNode, delayWet, fbGain, convolver, revWet;
 let lfo, lfoFilterGain, lfoPitchGain;
 let lastFreq = 0;                          // forrige tones frekvens (portamento)
+let monoVoice = null;                      // aktiv stemme i mono-modus (øverste tone vinner)
 const liveVoices = new Set();
 
 function makeIR(seconds, decay){
@@ -428,6 +429,8 @@ function updateLfo(){
 /* Én stemme = filter + ADSR-forsterker + opptil 3 oscillatorer.
    Hver osc bruker PeriodicWave slik at PWM (bredde) fungerer på ALLE bølgeformer. */
 function createVoice(midi, time){
+  // Mono med note-prioritet: kun den øverste tonen spilles
+  if (params.mode === "mono" && monoVoice && monoVoice.midi >= midi) return null;
   const filt = ctx.createBiquadFilter();
   filt.type = "lowpass"; filt.Q.setValueAtTime(params.reso, time);
   const base = Math.min(params.cutoff, CUTOFF_MAX);
@@ -475,16 +478,17 @@ function createVoice(midi, time){
   const v = { subsByIdx, filt, g, midi };
   liveVoices.add(v);
   if (params.mode === "mono"){
-    // mono: kun én stemme om gangen. Kutt mykt nok til å unngå knepp;
-    // ved glide lever forrige tone gjennom glide-tiden (legato).
+    // Kutt mykt nok til å unngå knepp; ved glide lever forrige tone gjennom glide-tiden (legato).
     const cut = Math.max(0.08, params.portamento);
     for (const other of [...liveVoices])
       if (other !== v) releaseVoice(other, time, cut);
+    monoVoice = v;
   }
   lastFreq = f0;                             // for portamento
   return v;
 }
 function releaseVoice(v, time, release){
+  if (monoVoice === v) monoVoice = null;
   const r = Math.max(release, 0.03);
   try {
     v.g.gain.cancelScheduledValues(time);
@@ -521,7 +525,7 @@ function scheduleStep(step, time){
   const gate = stepDur() * 0.9;
   for (const midi of set){
     const v = createVoice(midi, time);
-    releaseVoice(v, time + gate, params.release);
+    if (v) releaseVoice(v, time + gate, params.release);
   }
 }
 function scheduler(){
@@ -547,6 +551,7 @@ function stopPlay(){
   if (schedTimer) clearInterval(schedTimer); schedTimer = null;
   playBtn.classList.remove("playing"); playBtn.textContent = "▶ Play";
   document.querySelectorAll(".cell.now").forEach(c => c.classList.remove("now"));
+  monoVoice = null;
   if (ctx) for (const v of [...liveVoices]) releaseVoice(v, ctx.currentTime, 0.05);
 }
 
@@ -693,7 +698,7 @@ window.addEventListener("keydown", e => {
   if (m === undefined || heldKeys.has(k)) return;
   heldKeys.add(k); heldKeyMidis.add(m);
   ensureAudio();
-  if (!keyVoices.has(m)) keyVoices.set(m, createVoice(m, ctx.currentTime));
+  if (!keyVoices.has(m)){ const v = createVoice(m, ctx.currentTime); if (v) keyVoices.set(m, v); }
   document.querySelectorAll(`[data-midi="${m}"]`).forEach(el => el.classList.add("pressed"));
 });
 window.addEventListener("keyup", e => {
