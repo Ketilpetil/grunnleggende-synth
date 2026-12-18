@@ -130,7 +130,7 @@
   /* --- rundknobs --- */
   .knob-grid{display:flex;flex-wrap:wrap;gap:10px 4px;margin-top:10px;justify-content:space-around;--kc:var(--cyan);}
   #grid-osc0{--kc:var(--cyan);} #grid-osc1{--kc:var(--violet);} #grid-osc2{--kc:var(--pink);}
-  #grid-env{--kc:var(--green);} #grid-filter{--kc:var(--violet);} #grid-lfo{--kc:var(--pink);} #grid-fx{--kc:var(--amber);}
+  #grid-env{--kc:var(--green);} #grid-filter{--kc:var(--violet);} #grid-lfo{--kc:var(--pink);} #grid-fx{--kc:var(--amber);} #grid-voice{--kc:var(--amber);}
   #tempoKnob{--kc:var(--cyan);} #volKnob{--kc:var(--green);}
 
   .knob-wrap{display:flex;flex-direction:column;align-items:center;gap:3px;width:60px;}
@@ -251,6 +251,12 @@
         <h3><span class="ico">✨</span> FX</h3>
         <p class="hint">Drive = skitten lyd.<br>Delay = gjentakelser (ekko).<br>Reverb = lyden av et rom.</p>
         <div class="knob-grid" id="grid-fx"></div>
+        <div class="targetbtns" id="modeBtns" style="margin-top:12px;">
+          <button class="btn on" data-mode="poly">Poly</button>
+          <button class="btn" data-mode="mono">Mono</button>
+        </div>
+        <div class="knob-grid" id="grid-voice"></div>
+        <p class="hint">Mono = én tone om gangen.<br>Glide = glir mellom toner (best i Mono).</p>
       </section>
     </div>
   </section>
@@ -341,7 +347,7 @@ const params = {
   oscDetSemi:[0, 0, 0],       // halvtoner, snap ±12 hver vei
   pwm:[0.5, 0.5, 0.5],         // pulsbredde per osc
   det: i => params.oscDetSemi[i] * 100 + params.oscDetFine[i],
-  vol:0.8, bpm:104, bars:2,
+  vol:0.8, bpm:104, bars:2, mode:"poly", portamento:0,
   attack:0.01, decay:0.2, sustain:0.8, release:0.3,
   cutoff:8000, reso:1, filterEnv:0.3, filterDecay:0.4,
   lfoRate:4, lfoAmount:0.3, lfoTarget:"filter", lfoOn:true,
@@ -362,6 +368,7 @@ function setPattern(list){
 /* ================= LYDDMOTOR ================= */
 let ctx = null, master, comp, analyser, driveNode, delayNode, delayWet, fbGain, convolver, revWet;
 let lfo, lfoFilterGain, lfoPitchGain;
+let lastFreq = 0;                          // forrige tones frekvens (portamento)
 const liveVoices = new Set();
 
 function makeIR(seconds, decay){
@@ -449,7 +456,12 @@ function createVoice(midi, time){
     og.gain.setValueAtTime(params.oscVol[i] * 0.33 * volScale, time);
     const os = ctx.createOscillator();
     os.setPeriodicWave(getWaveTable(wave, w0));
-    os.frequency.setValueAtTime(f0, time);
+    if (params.portamento > 0.005 && lastFreq > 0){
+      os.frequency.setValueAtTime(lastFreq, time);                            // glide fra forrige tone
+      os.frequency.exponentialRampToValueAtTime(f0, time + params.portamento);
+    } else {
+      os.frequency.setValueAtTime(f0, time);
+    }
     os.detune.setValueAtTime(params.det(i), time);
     os.connect(og); og.connect(filt);
     os.start(time);
@@ -462,6 +474,11 @@ function createVoice(midi, time){
   filt.connect(g); g.connect(driveNode);
   const v = { subsByIdx, filt, g, midi };
   liveVoices.add(v);
+  if (params.mode === "mono"){
+    for (const other of [...liveVoices])     // mono: kun én stemme om gangen
+      if (other !== v) releaseVoice(other, time, 0.04);
+  }
+  lastFreq = f0;                             // for portamento
   return v;
 }
 function releaseVoice(v, time, release){
@@ -832,6 +849,7 @@ const knobDefs = [
     after:v => { if (delayWet) delayWet.gain.setTargetAtTime(v, ctx.currentTime, 0.02); } },
   { key:"reverbMix", grid:"grid-fx", label:"Reverb", def:params.reverbMix, min:0, max:1, fmt:fmtPct,
     after:v => { if (revWet) revWet.gain.setTargetAtTime(v, ctx.currentTime, 0.02); } },
+  { key:"portamento", grid:"grid-voice", label:"Glide", def:params.portamento, min:0, max:1, fmt:fmtS },
 ];
 
 /* ================= OSC-MODULER (bygges i JS) ================= */
@@ -1052,6 +1070,7 @@ function refreshControls(){
     knobs[k].set(d.get ? d.get() : params[k]);
   }
   document.querySelectorAll("#lfoTargets .btn[data-target]").forEach(b => b.classList.toggle("on", b.dataset.target === params.lfoTarget));
+  document.querySelectorAll("#modeBtns .btn").forEach(b => b.classList.toggle("on", b.dataset.mode === params.mode));
   const lp = $("lfoPower");
   if (lp){ lp.textContent = params.lfoOn ? "On" : "Off"; lp.classList.toggle("on", params.lfoOn); }
   const ll = $("lfoLed"); if (ll) ll.classList.toggle("on", params.lfoOn);
@@ -1065,6 +1084,11 @@ $("lfoTargets").addEventListener("click", e => {
   params.lfoTarget = b.dataset.target;
   document.querySelectorAll("#lfoTargets .btn[data-target]").forEach(x => x.classList.toggle("on", x === b));
   updateLfo();
+});
+$("modeBtns").addEventListener("click", e => {
+  const b = e.target.closest(".btn"); if (!b) return;
+  params.mode = b.dataset.mode;
+  document.querySelectorAll("#modeBtns .btn").forEach(x => x.classList.toggle("on", x === b));
 });
 $("lfoPower").addEventListener("click", () => {
   params.lfoOn = !params.lfoOn;
@@ -1164,7 +1188,7 @@ const presets = {
   },
   "🤖 Acid 303": {
     oscOn:[true,false,false], oscWave:["square","sawtooth","sawtooth"], oscVol:[0.85,0,0], oscDetFine:[0,0,0], oscDetSemi:[0,0,0], pwm:[0.35,0.5,0.5],
-    vol:0.8, bpm:140, bars:2, attack:0.005, decay:0.18, sustain:0.3, release:0.08,
+    vol:0.8, bpm:140, bars:2, mode:"mono", portamento:0.12, attack:0.005, decay:0.18, sustain:0.3, release:0.08,
     cutoff:900, reso:14, filterEnv:0.95, filterDecay:0.25,
     lfoRate:5, lfoAmount:0, lfoTarget:"filter", lfoOn:false,
     drive:0.15, delayTime:0.22, delayMix:0.15, reverbMix:0.15,
