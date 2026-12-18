@@ -184,6 +184,7 @@
   .cell.barline{box-shadow:inset 2px 0 0 rgba(233,237,255,.35);}
   .cell.on{background:#a78bfa;box-shadow:0 0 9px rgba(167,139,250,.7);border-radius:3px;margin:0 -1px;z-index:1;}
   .cell.on.hi{background:var(--pink);box-shadow:0 0 9px rgba(244,114,182,.7);}
+  .cell.on.head{box-shadow:inset 3px 0 0 rgba(255,255,255,.95), 0 0 9px rgba(167,139,250,.7);}
   .cell.now{outline:2px solid rgba(240,171,252,.9);outline-offset:-1px;}
 
   /* --- intro --- */
@@ -632,7 +633,7 @@ function renderRoll(){
   for (let m = MIDI_LOW; m <= MIDI_HIGH; m++)
     for (let s = 0; s < 32; s++){
       const c = cellEls[m - MIDI_LOW][s];
-      if (c) c.classList.remove("on", "sel");
+      if (c) c.classList.remove("on", "sel", "head");
     }
   for (const [s, mm] of pattern)
     for (const [m, len] of mm){
@@ -641,6 +642,7 @@ function renderRoll(){
         if (cc) cc.classList.add("on");
       }
       const first = cellEls[m - MIDI_LOW][s];
+      if (first) first.classList.add("head");         // hvit kant = starten på én lang tone
       if (selected && selected.step === s && selected.midi === m && first) first.classList.add("sel");
     }
   updateBarsUI();
