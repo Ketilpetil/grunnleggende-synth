@@ -475,8 +475,11 @@ function createVoice(midi, time){
   const v = { subsByIdx, filt, g, midi };
   liveVoices.add(v);
   if (params.mode === "mono"){
-    for (const other of [...liveVoices])     // mono: kun én stemme om gangen
-      if (other !== v) releaseVoice(other, time, 0.04);
+    // mono: kun én stemme om gangen. Kutt mykt nok til å unngå knepp;
+    // ved glide lever forrige tone gjennom glide-tiden (legato).
+    const cut = Math.max(0.08, params.portamento);
+    for (const other of [...liveVoices])
+      if (other !== v) releaseVoice(other, time, cut);
   }
   lastFreq = f0;                             // for portamento
   return v;
