@@ -121,6 +121,7 @@
 
   .wavebtns,.targetbtns{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0 2px;}
   .wavebtns .btn,.targetbtns .btn{padding:5px 8px;font-size:11px;flex:1;}
+  .lenlab{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--dim);}
   .wavebtns .btn.on,.targetbtns .btn.on{
     border-color:var(--violet);color:#fff;
     background:linear-gradient(90deg,rgba(167,139,250,.4),rgba(34,211,238,.3));
@@ -177,7 +178,9 @@
   #roll{display:grid;gap:2px;min-width:780px;user-select:none;}
   .rlabel{font-size:10px;color:#7f90bd;text-align:right;padding-right:7px;align-self:center;font-variant-numeric:tabular-nums;}
   .rlabel.oct{color:#b9c6ee;}
-  .cell{height:16px;border-radius:4px;background:rgba(255,255,255,.055);cursor:pointer;transition:background .08s;}
+  .cell{position:relative;height:16px;border-radius:4px;background:rgba(255,255,255,.055);cursor:pointer;transition:background .08s;}
+  .cell.fill{background:rgba(34,211,238,.18);}
+  .cell.sel{outline:2px solid #fff;outline-offset:-1px;}
   .cell.beat{background:rgba(255,255,255,.13);}
   .cell.barline{box-shadow:inset 2px 0 0 rgba(233,237,255,.35);}
   .cell.on{background:linear-gradient(90deg,var(--cyan),var(--violet));box-shadow:0 0 9px rgba(34,211,238,.65);}
@@ -271,14 +274,16 @@
   <!-- PIANOROLL NEDERST -->
   <section class="card">
     <h2>🎼 Pianoroll</h2>
-    <p class="hint">Klikk i rutenettet for å legge inn noter.<br>Hver rute = én 16-delsnote. Klikk og dra = tegn.<br>▶ Play = start avspilling. Notelengde = hvor lenge hver note varer.</p>
-    <div class="targetbtns" id="lenBtns" style="margin:2px 0 10px;max-width:340px;">
-      Notelengde:
-      <button class="btn on" data-len="1">1</button>
-      <button class="btn" data-len="2">2</button>
-      <button class="btn" data-len="4">4</button>
-      <button class="btn" data-len="8">8</button>
-      <button class="btn" data-len="16">16</button>
+    <p class="hint">Klikk tom rute = legg til note. Klikk og dra = tegn flere.<br>Klikk en note = velg den og endre lengde (1/16–1/1). Klikk valgt note igjen = fjern.<br>▶ Play = start avspilling.</p>
+    <div class="targetbtns" id="lenBtns" style="margin:2px 0 10px;max-width:460px;">
+      <span class="lenlab">Notelengde:
+        <svg width="13" height="19" viewBox="0 0 13 19" aria-hidden="true"><ellipse cx="4" cy="15.5" rx="3.4" ry="2.5" fill="#22d3ee"/><rect x="6.8" y="1.5" width="1.5" height="14" fill="#22d3ee"/><path d="M6.8 1.5 Q12 3 11.5 7 Q9.5 4.5 6.8 4.5 Z" fill="#22d3ee"/></svg>
+      </span>
+      <button class="btn on" data-len="1">1/16</button>
+      <button class="btn" data-len="2">1/8</button>
+      <button class="btn" data-len="4">1/4</button>
+      <button class="btn" data-len="8">1/2</button>
+      <button class="btn" data-len="16">1/1</button>
     </div>
     <div class="roll-scroll"><div id="roll"></div></div>
   </section>
@@ -365,13 +370,14 @@ const PARAM_DEFAULTS = JSON.parse(JSON.stringify(params));   // snapshot av star
 const CUTOFF_MIN = 100, CUTOFF_MAX = 16000;
 
 /* ================= LAGRING AV MØNSTER ================= */
-const pattern = new Map();
-const notesAt = step => { if(!pattern.has(step)) pattern.set(step, new Set()); return pattern.get(step); };
+const pattern = new Map();   // step -> Map(midi -> notelengde i 16-deler)
+const notesAt = step => { if(!pattern.has(step)) pattern.set(step, new Map()); return pattern.get(step); };
 const hasNote = (step, midi) => pattern.has(step) && pattern.get(step).has(midi);
-function setPattern(list){
+const lenAt = (step, midi) => { const mm = pattern.get(step); return (mm && mm.get(midi)) || 1; };
+function setPattern(list, len){
   if (!Array.isArray(list)) return;
   pattern.clear();
-  for (const [s, m] of list) notesAt(s).add(m);
+  for (const [s, m] of list) notesAt(s).set(m, len || 1);
   renderRoll();
 }
 
@@ -536,10 +542,9 @@ const stepDur = () => 60 / params.bpm / 4;
 function scheduleStep(step, time){
   const set = pattern.get(step);
   if (!set) return;
-  const gate = stepDur() * params.noteLen * 0.95;   // notelengde i 16-deler
-  for (const midi of set){
+  for (const [midi, len] of set){                 // hver note har sin egen lengde
     const v = createVoice(midi, time);
-    if (v) releaseVoice(v, time + gate, params.release);
+    if (v) releaseVoice(v, time + stepDur() * len * 0.95, params.release);
   }
 }
 function scheduler(){
@@ -572,7 +577,8 @@ function stopPlay(){
 /* ================= PIANOROLL-UI ================= */
 const rollEl = document.getElementById("roll");
 const cellEls = [];
-let painting = null;
+let painting = false;
+let selected = null;   // { step, midi } — valgt note i pianorollen
 
 function buildRoll(){
   rollEl.style.gridTemplateColumns = "46px repeat(32, minmax(15px,1fr))";
@@ -592,31 +598,53 @@ function buildRoll(){
       c.dataset.step = s; c.dataset.midi = m;
       c.addEventListener("pointerdown", e => {
         e.preventDefault(); ensureAudio();
-        painting = !hasNote(s, m);
-        painting ? notesAt(s).add(m) : (pattern.has(s) && pattern.get(s).delete(m));
-        c.classList.toggle("on", painting);
+        const s = +c.dataset.step, m = +c.dataset.midi;
+        if (hasNote(s, m)){
+          if (selected && selected.step === s && selected.midi === m){
+            notesAt(s).delete(m);                     // klikk på valgt note igjen = fjern
+            if (notesAt(s).size === 0) pattern.delete(s);
+            selected = null;
+          } else {
+            selected = { step: s, midi: m };           // klikk på note = velg den
+            params.noteLen = lenAt(s, m);
+            updateLenBtns();
+          }
+          painting = false;
+        } else {
+          painting = true;                             // tom rute = legg til med nåværende lengde
+          notesAt(s).set(m, params.noteLen);
+          selected = { step: s, midi: m };
+        }
+        renderRoll();
       });
       c.addEventListener("pointerenter", () => {
-        if (painting === null) return;
+        if (!painting) return;
         const s2 = +c.dataset.step, m2 = +c.dataset.midi;
-        painting ? notesAt(s2).add(m2) : (pattern.has(s2) && pattern.get(s2).delete(m2));
-        c.classList.toggle("on", painting);
+        if (!hasNote(s2, m2)){ notesAt(s2).set(m2, params.noteLen); renderRoll(); }
       });
       rollEl.appendChild(c);
       cellEls[idx][s] = c;
     }
   }
-  window.addEventListener("pointerup", () => { painting = null; });
+  window.addEventListener("pointerup", () => { painting = false; });
   renderRoll();
 }
 function renderRoll(){
-  for (let m = MIDI_LOW; m <= MIDI_HIGH; m++){
-    const idx = m - MIDI_LOW;
+  for (let m = MIDI_LOW; m <= MIDI_HIGH; m++)
     for (let s = 0; s < 32; s++){
-      const c = cellEls[idx] && cellEls[idx][s];
-      if (c) c.classList.toggle("on", hasNote(s, m));
+      const c = cellEls[m - MIDI_LOW][s];
+      if (c) c.classList.remove("on", "fill", "sel");
     }
-  }
+  for (const [s, mm] of pattern)
+    for (const [m, len] of mm){
+      const first = cellEls[m - MIDI_LOW][s];
+      if (first) first.classList.add("on");
+      for (let k = 1; k < len; k++){                 // lengden vises som utfylt stripe bortover
+        const cc = cellEls[m - MIDI_LOW][s + k];
+        if (cc) cc.classList.add("fill");
+      }
+      if (selected && selected.step === s && selected.midi === m && first) first.classList.add("sel");
+    }
   updateBarsUI();
 }
 function highlightStep(s){
@@ -1096,7 +1124,7 @@ function refreshControls(){
   }
   document.querySelectorAll("#lfoTargets .btn[data-target]").forEach(b => b.classList.toggle("on", b.dataset.target === params.lfoTarget));
   document.querySelectorAll("#modeBtns .btn").forEach(b => b.classList.toggle("on", b.dataset.mode === params.mode));
-  document.querySelectorAll("#lenBtns .btn").forEach(b => b.classList.toggle("on", +b.dataset.len === params.noteLen));
+  updateLenBtns();
   const lp = $("lfoPower");
   if (lp){ lp.textContent = params.lfoOn ? "On" : "Off"; lp.classList.toggle("on", params.lfoOn); }
   const ll = $("lfoLed"); if (ll) ll.classList.toggle("on", params.lfoOn);
@@ -1116,10 +1144,16 @@ $("modeBtns").addEventListener("click", e => {
   params.mode = b.dataset.mode;
   document.querySelectorAll("#modeBtns .btn").forEach(x => x.classList.toggle("on", x === b));
 });
+function updateLenBtns(){
+  document.querySelectorAll("#lenBtns .btn").forEach(x => x.classList.toggle("on", +x.dataset.len === params.noteLen));
+}
 $("lenBtns").addEventListener("click", e => {
   const b = e.target.closest(".btn"); if (!b) return;
   params.noteLen = +b.dataset.len;
-  document.querySelectorAll("#lenBtns .btn").forEach(x => x.classList.toggle("on", x === b));
+  if (selected && hasNote(selected.step, selected.midi))   // valgt note får ny lengde
+    notesAt(selected.step).set(selected.midi, params.noteLen);
+  updateLenBtns();
+  renderRoll();
 });
 $("lfoPower").addEventListener("click", () => {
   params.lfoOn = !params.lfoOn;
@@ -1139,13 +1173,13 @@ $("randomBtn").addEventListener("click", () => {
   const penta = [48,50,52,55,57,60,62,64,67,69,71];
   pattern.clear();
   for (let s = 0; s < totalSteps(); s++){
-    if (Math.random() < 0.3) notesAt(s).add(penta[Math.floor(Math.random() * penta.length)]);
+    if (Math.random() < 0.3) notesAt(s).set(penta[Math.floor(Math.random() * penta.length)], params.noteLen);
     if (Math.random() < 0.08){
       const n = penta[Math.floor(Math.random() * penta.length)];
-      if (n + 7 <= MIDI_HIGH) notesAt(s).add(n + 7);
+      if (n + 7 <= MIDI_HIGH) notesAt(s).set(n + 7, params.noteLen);
     }
   }
-  notesAt(0).add(48);
+  notesAt(0).set(48, params.noteLen);
   renderRoll();
 });
 $("helpBtn").addEventListener("click", () => {
@@ -1295,7 +1329,7 @@ presetSel.addEventListener("change", () => {
   const { pattern: pat, ...rest } = p;   // ikke muter preseten — ellers går pattern tapt ved gjentatt valg
   // start alltid fra standardverdier, så ingen innstillinger henger igjen fra forrige preset
   Object.assign(params, JSON.parse(JSON.stringify(PARAM_DEFAULTS)), JSON.parse(JSON.stringify(rest)));
-  setPattern(pat);
+  setPattern(pat, params.noteLen);
   refreshControls();
   updateLfo();
 });
