@@ -1153,6 +1153,62 @@ const presets = {
     lfoRate:2, lfoAmount:0.3, lfoTarget:"filter",
     drive:0.5, delayTime:0.3, delayMix:0.3, reverbMix:0.4,
     pattern:[[0,48],[8,48],[12,51],[16,48],[24,53],[28,51]]
+  },
+  "🌊 Hoover (rave)": {
+    oscOn:[true,true,true], oscWave:["sawtooth","sawtooth","sawtooth"], oscVol:[0.5,0.5,0.4], oscDetFine:[0,20,-20], oscDetSemi:[0,0,0], pwm:[0.5,0.5,0.5],
+    vol:0.75, bpm:128, bars:2, attack:0.01, decay:0.4, sustain:0.6, release:0.2,
+    cutoff:2500, reso:6, filterEnv:0.7, filterDecay:0.35,
+    lfoRate:4, lfoAmount:0, lfoTarget:"filter", lfoOn:false,
+    drive:0.15, delayTime:0.28, delayMix:0.25, reverbMix:0.3,
+    pattern:[[0,60],[2,63],[4,60],[6,65],[8,60],[10,63],[12,67],[14,65],[16,60],[18,63],[20,60],[22,70],[24,67],[26,65],[28,63],[30,60]]
+  },
+  "🤖 Acid 303": {
+    oscOn:[true,false,false], oscWave:["square","sawtooth","sawtooth"], oscVol:[0.85,0,0], oscDetFine:[0,0,0], oscDetSemi:[0,0,0], pwm:[0.35,0.5,0.5],
+    vol:0.8, bpm:140, bars:2, attack:0.005, decay:0.18, sustain:0.3, release:0.08,
+    cutoff:900, reso:14, filterEnv:0.95, filterDecay:0.25,
+    lfoRate:5, lfoAmount:0, lfoTarget:"filter", lfoOn:false,
+    drive:0.15, delayTime:0.22, delayMix:0.15, reverbMix:0.15,
+    pattern:[[0,48],[3,48],[6,51],[8,48],[11,55],[14,48],[16,51],[18,48],[22,53],[24,55],[27,51],[30,48]]
+  },
+  "🎺 Brass stab": {
+    oscOn:[true,true,false], oscWave:["sawtooth","sawtooth","sawtooth"], oscVol:[0.6,0.4,0], oscDetFine:[0,8,0], oscDetSemi:[0,0,0], pwm:[0.5,0.5,0.5],
+    vol:0.8, bpm:100, bars:2, attack:0.02, decay:0.25, sustain:0.7, release:0.15,
+    cutoff:4000, reso:4, filterEnv:0.6, filterDecay:0.2,
+    lfoRate:4, lfoAmount:0, lfoTarget:"filter", lfoOn:false,
+    drive:0.2, delayTime:0.25, delayMix:0.2, reverbMix:0.4,
+    pattern:[[0,48],[0,52],[0,55],[8,50],[8,53],[8,57],[16,48],[16,52],[16,55],[24,55],[24,59],[24,62]]
+  },
+  "🎹 Pluck": {
+    oscOn:[true,false,false], oscWave:["sawtooth","sawtooth","sawtooth"], oscVol:[0.9,0,0], oscDetFine:[0,0,0], oscDetSemi:[0,0,0], pwm:[0.5,0.5,0.5],
+    vol:0.8, bpm:120, bars:2, attack:0.003, decay:0.35, sustain:0, release:0.1,
+    cutoff:5000, reso:5, filterEnv:0.9, filterDecay:0.3,
+    lfoRate:4, lfoAmount:0, lfoTarget:"filter", lfoOn:false,
+    drive:0, delayTime:0.24, delayMix:0.3, reverbMix:0.35,
+    pattern:[[0,60],[2,63],[4,65],[6,67],[8,65],[10,63],[12,60],[14,62],[16,60],[18,63],[20,65],[22,67],[24,67],[26,65],[28,63],[30,60]]
+  },
+  "🎻 Strings": {
+    oscOn:[true,true,true], oscWave:["sawtooth","sawtooth","sawtooth"], oscVol:[0.4,0.4,0.35], oscDetFine:[0,10,-10], oscDetSemi:[0,0,0], pwm:[0.5,0.5,0.5],
+    vol:0.75, bpm:90, bars:2, attack:0.35, decay:0.5, sustain:0.8, release:0.8,
+    cutoff:3500, reso:1.5, filterEnv:0.3, filterDecay:0.6,
+    lfoRate:5, lfoAmount:0.25, lfoTarget:"pitch", lfoOn:true,
+    drive:0, delayTime:0.32, delayMix:0.3, reverbMix:0.6,
+    pattern:[[0,48],[0,52],[0,55],[8,50],[8,53],[8,57],[16,48],[16,52],[16,55],[24,55],[24,58],[24,62]]
+  },
+  "🔊 Sub bass": {
+    oscOn:[true,false,false], oscWave:["sine","sine","sine"], oscVol:[0.9,0,0], oscDetFine:[0,0,0], oscDetSemi:[-12,0,0], pwm:[0.5,0.5,0.5],
+    vol:0.9, bpm:90, bars:2, attack:0.005, decay:0.3, sustain:0.7, release:0.2,
+    cutoff:400, reso:1, filterEnv:0.2, filterDecay:0.3,
+    lfoRate:4, lfoAmount:0, lfoTarget:"filter", lfoOn:false,
+    drive:0, delayTime:0.25, delayMix:0.1, reverbMix:0.15,
+    pattern:[[0,48],[8,48],[16,48],[24,55]]
+  },
+  "🌟 Supersaw lead": {
+    oscOn:[true,true,true], oscWave:["sawtooth","sawtooth","sawtooth"], oscVol:[0.45,0.45,0.4], oscDetFine:[0,12,-12], oscDetSemi:[0,0,0], pwm:[0.5,0.5,0.5],
+    vol:0.7, bpm:130, bars:2, attack:0.01, decay:0.3, sustain:0.7, release:0.3,
+    cutoff:7000, reso:2, filterEnv:0.4, filterDecay:0.3,
+    lfoRate:6, lfoAmount:0.15, lfoTarget:"pitch", lfoOn:true,
+    drive:0.1, delayTime:0.26, delayMix:0.3, reverbMix:0.4,
+    pattern:[[0,67],[4,69],[8,71],[12,69],[16,67],[20,65],[24,64],[28,65],[30,67]]
   }
 };
 const defaultPattern = [[0,48],[4,48],[8,55],[12,52],[16,48],[20,48],[24,50],[28,55],[8,64],[12,67],[16,64],[20,62],[24,67],[28,65]];
