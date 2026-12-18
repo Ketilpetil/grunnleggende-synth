@@ -849,7 +849,7 @@ const knobDefs = [
   { key:"filterEnv", grid:"grid-filter", label:"Env amt", def:params.filterEnv, min:0, max:1, fmt:fmtPct },
   { key:"filterDecay", grid:"grid-filter", label:"Env dec", def:params.filterDecay, min:0.05, max:2, fmt:fmtS },
   { key:"lfoRate", grid:"grid-lfo", label:"Rate", def:params.lfoRate, min:0.05, max:12, fmt:fmtHzLfo, after:() => { updateLfo(); drawLfo(); } },
-  { key:"lfoAmount", grid:"grid-lfo", label:"Depth", def:params.lfoAmount, min:0, max:1, fmt:fmtPct, after:updateLfo },
+  { key:"lfoAmount", grid:"grid-lfo", label:"Depth", def:params.lfoAmount, min:0, max:1, fmt:fmtPct, after:() => { updateLfo(); drawLfo(); } },
   { key:"drive", grid:"grid-fx", label:"Drive", def:params.drive, min:0, max:1, fmt:fmtPct,
     after:v => { if (driveNode) driveNode.curve = driveCurve(v); } },
   { key:"delayTime", grid:"grid-fx", label:"Time", def:params.delayTime, min:0.05, max:0.8, fmt:fmtS,
@@ -1007,19 +1007,21 @@ function drawLfo(marker){
   const c = $("lfoCanvas"); if (!c) return;
   const x = c.getContext("2d"), w = c.width, h = c.height;
   x.clearRect(0, 0, w, h);
+  // amplituden følger Depth — ved Depth 0 blir bølgen flat
+  const amp = (h / 2 - 5) * (0.08 + 0.92 * params.lfoAmount);
   // ett sekund av LFO-bølgen
   x.beginPath();
   for (let px = 0; px <= w; px += 2){
     const t = px / w;                        // 0..1 sekund
     const y = Math.sin(2 * Math.PI * params.lfoRate * t);
-    const py = h / 2 - y * (h / 2 - 5);
+    const py = h / 2 - y * amp;
     px === 0 ? x.moveTo(px, py) : x.lineTo(px, py);
   }
   x.strokeStyle = "#f472b6"; x.lineWidth = 2.5; x.shadowColor = "#f472b6"; x.shadowBlur = 8; x.stroke();
   x.shadowBlur = 0;
   if (marker !== undefined && marker !== null){
     const mx = marker * w;
-    const my = h / 2 - Math.sin(2 * Math.PI * params.lfoRate * marker) * (h / 2 - 5);
+    const my = h / 2 - Math.sin(2 * Math.PI * params.lfoRate * marker) * amp;
     x.beginPath(); x.arc(mx, my, 4.5, 0, 7);
     x.fillStyle = "#fff"; x.shadowColor = "#f472b6"; x.shadowBlur = 10; x.fill();
     x.shadowBlur = 0;
@@ -1106,6 +1108,7 @@ $("lfoPower").addEventListener("click", () => {
   b.classList.toggle("on", params.lfoOn);
   const led = $("lfoLed"); if (led) led.classList.toggle("on", params.lfoOn);
   updateLfo();
+  drawLfo();
 });
 
 playBtn.addEventListener("click", startPlay);
