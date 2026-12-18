@@ -353,6 +353,7 @@ const params = {
   lfoRate:4, lfoAmount:0.3, lfoTarget:"filter", lfoOn:true,
   drive:0, delayTime:0.28, delayMix:0.25, reverbMix:0.35
 };
+const PARAM_DEFAULTS = JSON.parse(JSON.stringify(params));   // snapshot av startverdier (presets arver aldri forrige preset)
 const CUTOFF_MIN = 100, CUTOFF_MAX = 16000;
 
 /* ================= LAGRING AV MØNSTER ================= */
@@ -1278,10 +1279,8 @@ presetSel.addEventListener("change", () => {
   const p = presets[presetSel.value];
   if (!p) return;
   const { pattern: pat, ...rest } = p;   // ikke muter preseten — ellers går pattern tapt ved gjentatt valg
-  Object.assign(params, rest);
-  if (rest.mode === undefined) params.mode = "poly";
-  if (rest.portamento === undefined) params.portamento = 0;
-  if (rest.pitchDrop === undefined) params.pitchDrop = 0;
+  // start alltid fra standardverdier, så ingen innstillinger henger igjen fra forrige preset
+  Object.assign(params, JSON.parse(JSON.stringify(PARAM_DEFAULTS)), JSON.parse(JSON.stringify(rest)));
   setPattern(pat);
   refreshControls();
   updateLfo();
