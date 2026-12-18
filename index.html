@@ -226,19 +226,19 @@
     <div class="mod-row">
       <section class="panel">
         <h3><span class="ico">🎚️</span> Filter</h3>
-        <p class="hint">Cutoff fjerner de lyse tonene — lyden blir mørkere. Resonance = «pip» ved cutoff. Env får hver tone til å starte lys og bli mørk. Kurven viser filteret.</p>
+        <p class="hint">Cutoff = hvor mye diskant som slippes gjennom.<br>Reso = pip ved cutoff.<br>Env = tonen starter lys, blir mørk.<br>Kurven viser filteret nå.</p>
         <div class="knob-grid" id="grid-filter"></div>
         <canvas class="viz" id="filterCanvas" width="300" height="64"></canvas>
       </section>
       <section class="panel">
         <h3><span class="ico">📈</span> ADSR — Amp</h3>
-        <p class="hint">Formen på lyden: Attack (opp), Decay (ned), Sustain (nivå), Release (av). Grafen viser ADSR akkurat nå. Dobbeltklikk en knott = startverdi.</p>
+        <p class="hint">Attack = opp.<br>Decay = ned.<br>Sustain = nivå mens du holder.<br>Release = av etterpå.<br>Grafen viser formen nå. Dobbeltklikk en knott = til startverdi.</p>
         <div class="knob-grid" id="grid-env"></div>
         <canvas class="viz" id="adsrCanvas" width="300" height="64"></canvas>
       </section>
       <section class="panel">
         <h3 style="display:flex;align-items:center;gap:8px;"><span class="ico">🌊</span> LFO <span class="led on" id="lfoLed"></span><button class="btn toggle on" id="lfoPower" style="margin-left:auto;">On</button></h3>
-        <p class="hint">Rate = hvor fort, Depth = hvor mye. Velg ett mål (Filter / Pitch / PWM) — se knottene og kurvene til målet bevege seg i takt! Sett Rate helt ned mot 0 — da ser og hører du sakte hvordan det endrer seg. On/Off øverst i hjørnet slår hele LFO av/på.</p>
+        <p class="hint">Rate = hvor fort.<br>Depth = hvor mye.<br>Mål: Filter, Pitch eller PWM.<br>On/Off slår LFO av/på.</p>
         <div class="knob-grid" id="grid-lfo"></div>
         <div class="targetbtns" id="lfoTargets">
           <button class="btn on" data-target="filter">Filter</button>
@@ -249,7 +249,7 @@
       </section>
       <section class="panel">
         <h3><span class="ico">✨</span> FX</h3>
-        <p class="hint">Drive = skitten lyd. Delay = gjentakelser (ekko). Reverb = lyden av et rom.</p>
+        <p class="hint">Drive = skitten lyd.<br>Delay = gjentakelser (ekko).<br>Reverb = lyden av et rom.</p>
         <div class="knob-grid" id="grid-fx"></div>
       </section>
     </div>
@@ -258,21 +258,21 @@
   <!-- TASTATUR I MIDTEN -->
   <section class="card">
     <h2>🎹 Tastatur</h2>
-    <p class="hint">Trykk på tangentene (skjerm eller mus) for å spille. Datamaskin-tastaturet virker også: <b>a=C, q=C#, s=D, w=D#, d=E, f=F, r=F#, g=G, t=G#, h=A, y=A#, j=B, k=C</b> … bokstavene står på tangentene. Mellomrom = Play/Stop.</p>
+    <p class="hint">Trykk på tangentene for å spille.<br>Datamaskin-tastatur: a = C, q = C#, s = D, w = D# … (bokstavene står på tangentene).<br>Mellomrom = Play/Stop.</p>
     <div id="keyboard"></div>
   </section>
 
   <!-- PIANOROLL NEDERST -->
   <section class="card">
     <h2>🎼 Pianoroll</h2>
-    <p class="hint">Hver rute er én 16-delsnote. Klikk for å slå på/av — klikk og dra for å tegne. Trykk <b>▶ Play</b>. Kolonnen som lyser følger avspillingen.</p>
+    <p class="hint">Klikk i rutenettet for å legge inn noter.<br>Hver rute = én 16-delsnote. Klikk og dra = tegn.<br>▶ Play = start avspilling.</p>
     <div class="roll-scroll"><div id="roll"></div></div>
   </section>
 </main>
 
 <footer>
-  Laget med Web Audio API — kjører i alle moderne nettlesere, helt lokalt.
-  Tips: Når dette gir mening, er neste steg <b>Vital</b> eller en annen subtraktiv synth — samme blokker: oscillatorer → filter → forsterker (ADSR), pluss LFO og effekter. 💾 Lagre fila og del den med elevene!
+  Kjører i alle nettlesere, helt lokalt (Web Audio API).<br>
+  Når dette gir mening: neste steg er <b>Vital</b> — samme blokker: osc → filter → ADSR, pluss LFO og FX.
 </footer>
 
 <script>
@@ -876,7 +876,8 @@ function buildOscStrip(){
     }
     mod.appendChild(wb); oscWaveBtns[i] = btns;
 
-    const hint = el("p", "hint", "PWM = bredden på bølgeformen — fra mild til DRØY på alle bølgeformer (se grafen!). Tune = finjustering (ct), Semi = hele halvtoner ±12 hver vei. LFO-mål «PWM» vrir på alle samtidig.");
+    const hint = el("p", "hint");
+    hint.innerHTML = "PWM = bredden på bølgeformen (se grafen).<br>Tune = finjustering (ct).<br>Semi = hele halvtoner (±12).";
     mod.appendChild(hint);
 
     const kg = el("div", "knob-grid"); kg.id = "grid-osc" + i;
