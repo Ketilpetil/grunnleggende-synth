@@ -179,7 +179,6 @@
   .rlabel{font-size:10px;color:#7f90bd;text-align:right;padding-right:7px;align-self:center;font-variant-numeric:tabular-nums;}
   .rlabel.oct{color:#b9c6ee;}
   .cell{position:relative;height:16px;border-radius:4px;background:rgba(255,255,255,.055);cursor:pointer;transition:background .08s;}
-  .cell.fill{background:rgba(34,211,238,.18);}
   .cell.sel{outline:2px solid #fff;outline-offset:-1px;}
   .cell.beat{background:rgba(255,255,255,.13);}
   .cell.barline{box-shadow:inset 2px 0 0 rgba(233,237,255,.35);}
@@ -633,16 +632,15 @@ function renderRoll(){
   for (let m = MIDI_LOW; m <= MIDI_HIGH; m++)
     for (let s = 0; s < 32; s++){
       const c = cellEls[m - MIDI_LOW][s];
-      if (c) c.classList.remove("on", "fill", "sel");
+      if (c) c.classList.remove("on", "sel");
     }
   for (const [s, mm] of pattern)
     for (const [m, len] of mm){
-      const first = cellEls[m - MIDI_LOW][s];
-      if (first) first.classList.add("on");
-      for (let k = 1; k < len; k++){                 // lengden vises som utfylt stripe bortover
+      for (let k = 0; k < len; k++){                 // hele notens lengde får samme sterke farge
         const cc = cellEls[m - MIDI_LOW][s + k];
-        if (cc) cc.classList.add("fill");
+        if (cc) cc.classList.add("on");
       }
+      const first = cellEls[m - MIDI_LOW][s];
       if (selected && selected.step === s && selected.midi === m && first) first.classList.add("sel");
     }
   updateBarsUI();
