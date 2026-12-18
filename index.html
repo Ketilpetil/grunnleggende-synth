@@ -1005,7 +1005,7 @@ function drawLfo(marker){
    Kun ett mål om gangen — ved bytte slås det forrige automatisk av. */
 const LFO_KNOBS = {
   filter: ["cutoff"],
-  pitch:  ["oscDet0", "oscDet1", "oscDet2"],
+  pitch:  ["oscDetFine0", "oscDetFine1", "oscDetFine2"],
   pwm:    ["pwm0", "pwm1", "pwm2"]
 };
 let lastLfoTarget = null, wasAnimated = false;
@@ -1038,8 +1038,7 @@ function animateLfo(){
         }
       }
     }
-    if (params.lfoTarget === "pitch") for (let i = 0; i < 3; i++) drawOscWave(i, undefined, s * amt * 0.7);
-    drawLfo((((params.lfoRate * t) % 1) + 1) % 1);
+    if (params.lfoTarget === "pitch") drawLfo((((params.lfoRate * t) % 1) + 1) % 1);
   } else if (wasAnimated){
     wasAnimated = false;
     drawAdsr(); drawFilterCurve(); drawAllOscWaves(); drawLfo();
