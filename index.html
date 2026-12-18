@@ -1229,7 +1229,7 @@ const presets = {
   },
   "🎻 Strings": {
     oscOn:[true,true,true], oscWave:["sawtooth","sawtooth","sawtooth"], oscVol:[0.4,0.4,0.35], oscDetFine:[0,10,-10], oscDetSemi:[0,0,0], pwm:[0.5,0.5,0.5],
-    vol:0.75, bpm:90, bars:2, attack:0.35, decay:0.5, sustain:0.8, release:0.8,
+    vol:0.75, bpm:90, bars:2, attack:0.12, decay:0.5, sustain:0.8, release:0.5,
     cutoff:3500, reso:1.5, filterEnv:0.3, filterDecay:0.6,
     lfoRate:5, lfoAmount:0.25, lfoTarget:"pitch", lfoOn:true,
     drive:0, delayTime:0.32, delayMix:0.3, reverbMix:0.6,
@@ -1279,6 +1279,9 @@ presetSel.addEventListener("change", () => {
   if (!p) return;
   const { pattern: pat, ...rest } = p;   // ikke muter preseten — ellers går pattern tapt ved gjentatt valg
   Object.assign(params, rest);
+  if (rest.mode === undefined) params.mode = "poly";
+  if (rest.portamento === undefined) params.portamento = 0;
+  if (rest.pitchDrop === undefined) params.pitchDrop = 0;
   setPattern(pat);
   refreshControls();
   updateLfo();
