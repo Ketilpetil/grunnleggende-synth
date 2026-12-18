@@ -256,7 +256,7 @@
           <button class="btn" data-mode="mono">Mono</button>
         </div>
         <div class="knob-grid" id="grid-voice"></div>
-        <p class="hint">Mono = én tone om gangen.<br>Glide = glir mellom toner (best i Mono).</p>
+        <p class="hint">Mono = én tone om gangen.<br>Glide = glir mellom toner (best i Mono).<br>P drop = tonen faller i pitch (kick!).</p>
       </section>
     </div>
   </section>
@@ -347,7 +347,7 @@ const params = {
   oscDetSemi:[0, 0, 0],       // halvtoner, snap ±12 hver vei
   pwm:[0.5, 0.5, 0.5],         // pulsbredde per osc
   det: i => params.oscDetSemi[i] * 100 + params.oscDetFine[i],
-  vol:0.8, bpm:104, bars:2, mode:"poly", portamento:0,
+  vol:0.8, bpm:104, bars:2, mode:"poly", portamento:0, pitchDrop:0,
   attack:0.01, decay:0.2, sustain:0.8, release:0.3,
   cutoff:8000, reso:1, filterEnv:0.3, filterDecay:0.4,
   lfoRate:4, lfoAmount:0.3, lfoTarget:"filter", lfoOn:true,
@@ -463,6 +463,10 @@ function createVoice(midi, time){
     if (params.portamento > 0.005 && lastFreq > 0){
       os.frequency.setValueAtTime(lastFreq, time);                            // glide fra forrige tone
       os.frequency.exponentialRampToValueAtTime(f0, time + params.portamento);
+    } else if (params.pitchDrop > 0){
+      // pitch-fall: start høyt, fall til måltonen (klassisk kick!)
+      os.frequency.setValueAtTime(f0 * Math.pow(2, params.pitchDrop / 12), time);
+      os.frequency.exponentialRampToValueAtTime(f0, time + 0.09);
     } else {
       os.frequency.setValueAtTime(f0, time);
     }
@@ -859,6 +863,7 @@ const knobDefs = [
   { key:"reverbMix", grid:"grid-fx", label:"Reverb", def:params.reverbMix, min:0, max:1, fmt:fmtPct,
     after:v => { if (revWet) revWet.gain.setTargetAtTime(v, ctx.currentTime, 0.02); } },
   { key:"portamento", grid:"grid-voice", label:"Glide", def:params.portamento, min:0, max:1, fmt:fmtS },
+  { key:"pitchDrop", grid:"grid-voice", label:"P drop", def:params.pitchDrop, min:0, max:24, snap:1, fmt:v => Math.round(v) + " st" },
 ];
 
 /* ================= OSC-MODULER (bygges i JS) ================= */
@@ -1237,6 +1242,22 @@ const presets = {
     lfoRate:4, lfoAmount:0, lfoTarget:"filter", lfoOn:false,
     drive:0, delayTime:0.25, delayMix:0.1, reverbMix:0.15,
     pattern:[[0,48],[8,48],[16,48],[24,55]]
+  },
+  "🥁 Kick": {
+    oscOn:[true,false,false], oscWave:["sine","sine","sine"], oscVol:[1,0,0], oscDetFine:[0,0,0], oscDetSemi:[-12,0,0], pwm:[0.5,0.5,0.5],
+    vol:0.9, bpm:120, bars:2, mode:"mono", portamento:0, pitchDrop:18, attack:0.001, decay:0.22, sustain:0, release:0.05,
+    cutoff:300, reso:1, filterEnv:0, filterDecay:0.3,
+    lfoRate:4, lfoAmount:0, lfoTarget:"filter", lfoOn:false,
+    drive:0.1, delayTime:0.25, delayMix:0.1, reverbMix:0.1,
+    pattern:[[0,48],[4,48],[8,48],[12,48],[16,48],[20,48],[24,48],[28,48]]
+  },
+  "🥁 Kick hard": {
+    oscOn:[true,false,false], oscWave:["sine","sine","sine"], oscVol:[1,0,0], oscDetFine:[0,0,0], oscDetSemi:[-12,0,0], pwm:[0.5,0.5,0.5],
+    vol:0.9, bpm:132, bars:2, mode:"mono", portamento:0, pitchDrop:24, attack:0.001, decay:0.14, sustain:0, release:0.04,
+    cutoff:600, reso:2, filterEnv:0, filterDecay:0.2,
+    lfoRate:4, lfoAmount:0, lfoTarget:"filter", lfoOn:false,
+    drive:0.55, delayTime:0.2, delayMix:0.08, reverbMix:0.12,
+    pattern:[[0,48],[4,48],[8,48],[12,48],[14,48],[16,48],[20,48],[22,48],[24,48],[28,48],[30,48]]
   },
   "🌟 Supersaw lead": {
     oscOn:[true,true,true], oscWave:["sawtooth","sawtooth","sawtooth"], oscVol:[0.45,0.45,0.4], oscDetFine:[0,12,-12], oscDetSemi:[0,0,0], pwm:[0.5,0.5,0.5],
