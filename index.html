@@ -360,6 +360,7 @@ const pattern = new Map();
 const notesAt = step => { if(!pattern.has(step)) pattern.set(step, new Set()); return pattern.get(step); };
 const hasNote = (step, midi) => pattern.has(step) && pattern.get(step).has(midi);
 function setPattern(list){
+  if (!Array.isArray(list)) return;
   pattern.clear();
   for (const [s, m] of list) notesAt(s).add(m);
   renderRoll();
@@ -1252,8 +1253,8 @@ for (const name of Object.keys(presets)){
 presetSel.addEventListener("change", () => {
   const p = presets[presetSel.value];
   if (!p) return;
-  const pat = p.pattern; delete p.pattern;
-  Object.assign(params, p);
+  const { pattern: pat, ...rest } = p;   // ikke muter preseten — ellers går pattern tapt ved gjentatt valg
+  Object.assign(params, rest);
   setPattern(pat);
   refreshControls();
   updateLfo();
