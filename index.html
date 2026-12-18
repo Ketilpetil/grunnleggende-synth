@@ -271,7 +271,15 @@
   <!-- PIANOROLL NEDERST -->
   <section class="card">
     <h2>🎼 Pianoroll</h2>
-    <p class="hint">Klikk i rutenettet for å legge inn noter.<br>Hver rute = én 16-delsnote. Klikk og dra = tegn.<br>▶ Play = start avspilling.</p>
+    <p class="hint">Klikk i rutenettet for å legge inn noter.<br>Hver rute = én 16-delsnote. Klikk og dra = tegn.<br>▶ Play = start avspilling. Notelengde = hvor lenge hver note varer.</p>
+    <div class="targetbtns" id="lenBtns" style="margin:2px 0 10px;max-width:340px;">
+      Notelengde:
+      <button class="btn on" data-len="1">1</button>
+      <button class="btn" data-len="2">2</button>
+      <button class="btn" data-len="4">4</button>
+      <button class="btn" data-len="8">8</button>
+      <button class="btn" data-len="16">16</button>
+    </div>
     <div class="roll-scroll"><div id="roll"></div></div>
   </section>
 </main>
@@ -347,7 +355,7 @@ const params = {
   oscDetSemi:[0, 0, 0],       // halvtoner, snap ±12 hver vei
   pwm:[0.5, 0.5, 0.5],         // pulsbredde per osc
   det: i => params.oscDetSemi[i] * 100 + params.oscDetFine[i],
-  vol:0.8, bpm:104, bars:2, mode:"poly", portamento:0, pitchDrop:0,
+  vol:0.8, bpm:104, bars:2, mode:"poly", portamento:0, pitchDrop:0, noteLen:1,
   attack:0.01, decay:0.2, sustain:0.8, release:0.3,
   cutoff:8000, reso:1, filterEnv:0.3, filterDecay:0.4,
   lfoRate:4, lfoAmount:0.3, lfoTarget:"filter", lfoOn:true,
@@ -528,7 +536,7 @@ const stepDur = () => 60 / params.bpm / 4;
 function scheduleStep(step, time){
   const set = pattern.get(step);
   if (!set) return;
-  const gate = stepDur() * 0.9;
+  const gate = stepDur() * params.noteLen * 0.95;   // notelengde i 16-deler
   for (const midi of set){
     const v = createVoice(midi, time);
     if (v) releaseVoice(v, time + gate, params.release);
@@ -1088,6 +1096,7 @@ function refreshControls(){
   }
   document.querySelectorAll("#lfoTargets .btn[data-target]").forEach(b => b.classList.toggle("on", b.dataset.target === params.lfoTarget));
   document.querySelectorAll("#modeBtns .btn").forEach(b => b.classList.toggle("on", b.dataset.mode === params.mode));
+  document.querySelectorAll("#lenBtns .btn").forEach(b => b.classList.toggle("on", +b.dataset.len === params.noteLen));
   const lp = $("lfoPower");
   if (lp){ lp.textContent = params.lfoOn ? "On" : "Off"; lp.classList.toggle("on", params.lfoOn); }
   const ll = $("lfoLed"); if (ll) ll.classList.toggle("on", params.lfoOn);
@@ -1106,6 +1115,11 @@ $("modeBtns").addEventListener("click", e => {
   const b = e.target.closest(".btn"); if (!b) return;
   params.mode = b.dataset.mode;
   document.querySelectorAll("#modeBtns .btn").forEach(x => x.classList.toggle("on", x === b));
+});
+$("lenBtns").addEventListener("click", e => {
+  const b = e.target.closest(".btn"); if (!b) return;
+  params.noteLen = +b.dataset.len;
+  document.querySelectorAll("#lenBtns .btn").forEach(x => x.classList.toggle("on", x === b));
 });
 $("lfoPower").addEventListener("click", () => {
   params.lfoOn = !params.lfoOn;
@@ -1230,7 +1244,7 @@ const presets = {
   },
   "🎻 Strings": {
     oscOn:[true,true,true], oscWave:["sawtooth","sawtooth","sawtooth"], oscVol:[0.4,0.4,0.35], oscDetFine:[0,10,-10], oscDetSemi:[0,0,0], pwm:[0.5,0.5,0.5],
-    vol:0.75, bpm:90, bars:2, attack:0.25, decay:0.4, sustain:0.8, release:1.2,
+    vol:0.75, bpm:90, bars:2, noteLen:8, attack:0.25, decay:0.4, sustain:0.8, release:1.2,
     cutoff:3500, reso:1.5, filterEnv:0.3, filterDecay:0.6,
     lfoRate:5, lfoAmount:0.25, lfoTarget:"pitch", lfoOn:true,
     drive:0, delayTime:0.32, delayMix:0.3, reverbMix:0.6,
