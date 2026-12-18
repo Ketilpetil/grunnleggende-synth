@@ -284,27 +284,31 @@ const noteName = m => NAMES[m % 12] + (Math.floor(m / 12) - 1);
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 const isBlack = m => [1,3,6,8,10].includes(m % 12);
 const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+const PWM_MIN = 0.02, PWM_MAX = 0.98;
 /* RMS-normalisering av puls: smal puls skal ikke bli svakere, bare annen klang */
-const pwmNorm = w => { w = clamp(w, 0.05, 0.95); return Math.min(2, 0.25 / Math.sqrt(w * (1 - w))); };
+const pwmNorm = w => { w = clamp(w, PWM_MIN, PWM_MAX); return Math.min(2, 0.25 / Math.sqrt(w * (1 - w))); };
 /* Generell "PWM" for ALLE bølgeformer: w = bredde (0.5 = ren bølgeform).
-   ph = fase 0..1. Square blir puls, sag/trekant blir asymmetriske, sinus blir skjev. */
+   Skaleres ekstra hardt (x1.6) slik at ekstreme innstillinger blir DRØYE.
+   ph = fase 0..1. Square blir puls, sag/trekant blir asymmetriske, sinus blir skjev + ekstra harmonisk. */
 function waveSample(wave, ph, w){
+  w = clamp(0.5 + (w - 0.5) * 1.6, PWM_MIN, PWM_MAX);
   if (wave === "square") return ph < w ? 1 : -1;
   if (wave === "sine"){
     const a = ph < w ? (ph / w) * Math.PI : Math.PI + ((ph - w) / (1 - w)) * Math.PI;
-    return Math.sin(a);
+    const bite = Math.abs(2 * w - 1);
+    return Math.sin(a) + 0.45 * bite * Math.sin(2 * a);   // ekstra overtoner ved ekstrem bredde
   }
-  // saw & triangle: stiger over w, faller over 1-w  (w=0.5 → trekant for saw / symmetrisk trekant)
+  // saw & triangle: stiger over w, faller over 1-w  (w=0.5 → symmetrisk)
   return ph < w ? -1 + 2 * (ph / w) : 1 - 2 * ((ph - w) / (1 - w));
 }
 /* PeriodicWave-tolkning av bølgeformen (cachet) — brukes av både lyd og LFO-PWM */
 const waveTableCache = new Map();
 function getWaveTable(wave, w){
-  const q = Math.round(clamp(w, 0.05, 0.95) * 100) / 100;
+  const q = Math.round(clamp(w, PWM_MIN, PWM_MAX) * 100) / 100;
   const key = wave + ":" + q;
   let t = waveTableCache.get(key);
   if (t) return t;
-  const N = 1024, K = 40;
+  const N = 1024, K = 64;
   const s = new Float32Array(N);
   let peak = 0.0001;
   for (let n = 0; n < N; n++){ s[n] = waveSample(wave, n / N, q); peak = Math.max(peak, Math.abs(s[n])); }
@@ -332,8 +336,10 @@ const params = {
   oscOn:[true, true, false],
   oscWave:["sawtooth","square","sawtooth"],
   oscVol:[0.9, 0.4, 0.3],
-  oscDet:[0, 7, -7],          // cents
-  pwm:[0.5, 0.5, 0.5],         // pulsbredde per osc (0.05..0.95) — gjelder firkantbølge
+  oscDetFine:[0, 7, -7],      // cents, finjustering ±50
+  oscDetSemi:[0, 0, 0],       // halvtoner, snap ±12 hver vei
+  pwm:[0.5, 0.5, 0.5],         // pulsbredde per osc
+  det: i => params.oscDetSemi[i] * 100 + params.oscDetFine[i],
   vol:0.8, bpm:104, bars:2,
   attack:0.01, decay:0.2, sustain:0.8, release:0.3,
   cutoff:8000, reso:1, filterEnv:0.3, filterDecay:0.4,
@@ -436,14 +442,14 @@ function createVoice(midi, time){
   params.oscOn.forEach((on, i) => {
     if (!on) return;
     const wave = params.oscWave[i];
-    const w0 = clamp(params.pwm[i], 0.05, 0.95);
+    const w0 = clamp(params.pwm[i], PWM_MIN, PWM_MAX);
     const volScale = wave === "square" ? pwmNorm(w0) : 1;   // smal puls holdes like høylytt
     const og = ctx.createGain();
     og.gain.setValueAtTime(params.oscVol[i] * 0.33 * volScale, time);
     const os = ctx.createOscillator();
     os.setPeriodicWave(getWaveTable(wave, w0));
     os.frequency.setValueAtTime(f0, time);
-    os.detune.setValueAtTime(params.oscDet[i], time);
+    os.detune.setValueAtTime(params.det(i), time);
     os.connect(og); og.connect(filt);
     os.start(time);
     lfoPitchGain.connect(os.detune);
@@ -691,6 +697,7 @@ const fmtHz = v => v >= 1000 ? (v / 1000).toFixed(1) + " kHz" : Math.round(v) + 
 const fmtPct = v => Math.round(v * 100) + " %";
 const fmtHzLfo = v => v.toFixed(2) + " Hz";
 const fmtCent = v => (v > 0 ? "+" : "") + Math.round(v) + " ct";
+const fmtSemi = v => (v > 0 ? "+" : "") + Math.round(v) + " st";
 
 const knobs = {}, defsByKey = {};
 function makeKnob(gridId, def){
@@ -718,7 +725,8 @@ function makeKnob(gridId, def){
     p = clamp(p, 0, 1);
     api._p = p;
     api.visual(p);
-    const v = toVal(p);
+    let v = toVal(p);
+    if (def.snap) v = clamp(Math.round(v / def.snap) * def.snap, def.min, def.max);
     if (def.store) def.store(v); else params[def.key] = v;
     val.textContent = def.fmt(v);
     if (def.after) def.after(v);
@@ -755,8 +763,9 @@ function liveOscVol(i, v){
     if (s){ s.vol = v; s.og.gain.setTargetAtTime(v * 0.33 * (s.scale || 1), ctx.currentTime, 0.02); }
   }
 }
-function liveOscDet(i, v){
+function liveOscDet(i){
   if (!ctx) return;
+  const v = params.det(i);
   for (const voice of liveVoices){
     const s = voice.subsByIdx[i];
     if (s) for (const d of s.detuneParams) d.setTargetAtTime(v, ctx.currentTime, 0.02);
@@ -764,7 +773,7 @@ function liveOscDet(i, v){
 }
 function livePwm(i, w){
   if (!ctx) return;
-  w = clamp(w, 0.05, 0.95);
+  w = clamp(w, PWM_MIN, PWM_MAX);
   for (const voice of liveVoices){
     const s = voice.subsByIdx[i];
     if (!s) continue;
@@ -782,21 +791,27 @@ const knobDefs = [
   { key:"bpm", grid:"tempoKnob", label:"BPM", def:params.bpm, min:60, max:180, fmt:v => Math.round(v) + " BPM", small:true },
   { key:"oscVol0", grid:"grid-osc0", label:"Vol", def:params.oscVol[0], min:0, max:1, fmt:fmtPct,
     get:() => params.oscVol[0], store:v => { params.oscVol[0] = v; liveOscVol(0, v); } },
-  { key:"oscDet0", grid:"grid-osc0", label:"Tune", def:params.oscDet[0], min:-1200, max:1200, fmt:fmtCent,
-    get:() => params.oscDet[0], store:v => { params.oscDet[0] = v; liveOscDet(0, v); } },
-  { key:"pwm0", grid:"grid-osc0", label:"PWM", def:params.pwm[0], min:0.05, max:0.95, fmt:fmtPct,
+  { key:"oscDetFine0", grid:"grid-osc0", label:"Tune", def:params.oscDetFine[0], min:-50, max:50, fmt:fmtCent,
+    get:() => params.oscDetFine[0], store:v => { params.oscDetFine[0] = v; liveOscDet(0); } },
+  { key:"oscDetSemi0", grid:"grid-osc0", label:"Semi", def:0, min:-12, max:12, snap:1, fmt:fmtSemi,
+    get:() => params.oscDetSemi[0], store:v => { params.oscDetSemi[0] = v; liveOscDet(0); } },
+  { key:"pwm0", grid:"grid-osc0", label:"PWM", def:params.pwm[0], min:PWM_MIN, max:PWM_MAX, fmt:fmtPct,
     get:() => params.pwm[0], store:v => { params.pwm[0] = v; livePwm(0, v); }, after:() => drawOscWave(0) },
   { key:"oscVol1", grid:"grid-osc1", label:"Vol", def:params.oscVol[1], min:0, max:1, fmt:fmtPct,
     get:() => params.oscVol[1], store:v => { params.oscVol[1] = v; liveOscVol(1, v); } },
-  { key:"oscDet1", grid:"grid-osc1", label:"Tune", def:params.oscDet[1], min:-1200, max:1200, fmt:fmtCent,
-    get:() => params.oscDet[1], store:v => { params.oscDet[1] = v; liveOscDet(1, v); } },
-  { key:"pwm1", grid:"grid-osc1", label:"PWM", def:params.pwm[1], min:0.05, max:0.95, fmt:fmtPct,
+  { key:"oscDetFine1", grid:"grid-osc1", label:"Tune", def:params.oscDetFine[1], min:-50, max:50, fmt:fmtCent,
+    get:() => params.oscDetFine[1], store:v => { params.oscDetFine[1] = v; liveOscDet(1); } },
+  { key:"oscDetSemi1", grid:"grid-osc1", label:"Semi", def:0, min:-12, max:12, snap:1, fmt:fmtSemi,
+    get:() => params.oscDetSemi[1], store:v => { params.oscDetSemi[1] = v; liveOscDet(1); } },
+  { key:"pwm1", grid:"grid-osc1", label:"PWM", def:params.pwm[1], min:PWM_MIN, max:PWM_MAX, fmt:fmtPct,
     get:() => params.pwm[1], store:v => { params.pwm[1] = v; livePwm(1, v); }, after:() => drawOscWave(1) },
   { key:"oscVol2", grid:"grid-osc2", label:"Vol", def:params.oscVol[2], min:0, max:1, fmt:fmtPct,
     get:() => params.oscVol[2], store:v => { params.oscVol[2] = v; liveOscVol(2, v); } },
-  { key:"oscDet2", grid:"grid-osc2", label:"Tune", def:params.oscDet[2], min:-1200, max:1200, fmt:fmtCent,
-    get:() => params.oscDet[2], store:v => { params.oscDet[2] = v; liveOscDet(2, v); } },
-  { key:"pwm2", grid:"grid-osc2", label:"PWM", def:params.pwm[2], min:0.05, max:0.95, fmt:fmtPct,
+  { key:"oscDetFine2", grid:"grid-osc2", label:"Tune", def:params.oscDetFine[2], min:-50, max:50, fmt:fmtCent,
+    get:() => params.oscDetFine[2], store:v => { params.oscDetFine[2] = v; liveOscDet(2); } },
+  { key:"oscDetSemi2", grid:"grid-osc2", label:"Semi", def:0, min:-12, max:12, snap:1, fmt:fmtSemi,
+    get:() => params.oscDetSemi[2], store:v => { params.oscDetSemi[2] = v; liveOscDet(2); } },
+  { key:"pwm2", grid:"grid-osc2", label:"PWM", def:params.pwm[2], min:PWM_MIN, max:PWM_MAX, fmt:fmtPct,
     get:() => params.pwm[2], store:v => { params.pwm[2] = v; livePwm(2, v); }, after:() => drawOscWave(2) },
   { key:"attack", grid:"grid-env", label:"Attack", def:params.attack, min:0.001, max:1, fmt:fmtS, after:drawAdsr },
   { key:"decay", grid:"grid-env", label:"Decay", def:params.decay, min:0.02, max:1, fmt:fmtS, after:drawAdsr },
@@ -860,7 +875,7 @@ function buildOscStrip(){
     }
     mod.appendChild(wb); oscWaveBtns[i] = btns;
 
-    const hint = el("p", "hint", "PWM = bredden på bølgeformen (alle bølgeformer — se grafen!). Tune kan gå ±1 oktave — hør «beating» når flere osc er litt ustemte! LFO-mål «PWM» vrir på alle samtidig.");
+    const hint = el("p", "hint", "PWM = bredden på bølgeformen — fra mild til DRØY på alle bølgeformer (se grafen!). Tune = finjustering (ct), Semi = hele halvtoner ±12 hver vei. LFO-mål «PWM» vrir på alle samtidig.");
     mod.appendChild(hint);
 
     const kg = el("div", "knob-grid"); kg.id = "grid-osc" + i;
@@ -886,7 +901,7 @@ function drawOscWave(i, wOverride, phaseOverride){
   const x = c.getContext("2d"), w = c.width, h = c.height;
   x.clearRect(0, 0, w, h);
   const wave = params.oscWave[i], on = params.oscOn[i];
-  const wCur = clamp(wOverride !== undefined ? wOverride : params.pwm[i], 0.05, 0.95);
+  const wCur = clamp(wOverride !== undefined ? wOverride : params.pwm[i], PWM_MIN, PWM_MAX);
   const col = ["#22d3ee", "#a78bfa", "#f472b6"][i];
   x.beginPath();
   const cycles = 2, phase = phaseOverride || 0;
@@ -1013,7 +1028,7 @@ function animateLfo(){
     if (params.lfoTarget === "filter") drawFilterCurve(params.cutoff * Math.pow(2, 2 * s * amt));
     if (params.lfoTarget === "pwm"){
       for (let i = 0; i < 3; i++){
-        const wL = clamp(params.pwm[i] + s * amt * 0.45, 0.05, 0.95);
+        const wL = clamp(params.pwm[i] + s * amt * 0.45, PWM_MIN, PWM_MAX);
         drawOscWave(i, wL);
         if (ctx) for (const v of liveVoices){           // LFO-PWM også i lyden på alle bølgeformer
           const sub = v.subsByIdx[i];
@@ -1091,7 +1106,7 @@ window.addEventListener("keydown", e => {
 const presets = {
   "Velg lyddesign…": null,
   "🌌 Rom-smyger (pad)": {
-    oscOn:[true,true,false], oscWave:["sawtooth","sawtooth","sawtooth"], oscVol:[0.8,0.35,0], oscDet:[0,9,0], pwm:[0.5, 0.5, 0.5],
+    oscOn:[true,true,false], oscWave:["sawtooth","sawtooth","sawtooth"], oscVol:[0.8,0.35,0], oscDetFine:[0,9,0], oscDetSemi:[0,0,0], pwm:[0.5, 0.5, 0.5],
     vol:0.8, bpm:80, bars:2, attack:0.4, decay:0.6, sustain:0.7, release:1.2,
     cutoff:1200, reso:2, filterEnv:0.6, filterDecay:0.8,
     lfoRate:0.4, lfoAmount:0.5, lfoTarget:"filter",
@@ -1099,7 +1114,7 @@ const presets = {
     pattern:[[0,48],[0,52],[0,55],[8,57],[8,60],[8,64],[16,53],[16,57],[16,60],[24,55],[24,59],[24,62]]
   },
   "🔫 Laserkanon": {
-    oscOn:[true,false,false], oscWave:["square","sawtooth","sawtooth"], oscVol:[0.9,0,0], oscDet:[0,0,0], pwm:[0.5, 0.5, 0.5],
+    oscOn:[true,false,false], oscWave:["square","sawtooth","sawtooth"], oscVol:[0.9,0,0], oscDetFine:[0,0,0], oscDetSemi:[0,0,0], pwm:[0.5, 0.5, 0.5],
     vol:0.7, bpm:140, bars:2, attack:0.005, decay:0.15, sustain:0.2, release:0.1,
     cutoff:9000, reso:6, filterEnv:0.8, filterDecay:0.15,
     lfoRate:7, lfoAmount:0.6, lfoTarget:"pwm",
@@ -1107,7 +1122,7 @@ const presets = {
     pattern:[[0,71],[2,70],[4,69],[6,68],[8,67],[10,68],[12,69],[14,70],[16,71],[18,69],[20,67],[22,65],[24,64],[26,65],[28,67],[30,69]]
   },
   "🤖 Robotbass": {
-    oscOn:[true,true,false], oscWave:["sawtooth","square","sawtooth"], oscVol:[0.9,0.45,0], oscDet:[0,-12,0], pwm:[0.5, 0.3, 0.5],
+    oscOn:[true,true,false], oscWave:["sawtooth","square","sawtooth"], oscVol:[0.9,0.45,0], oscDetFine:[0,0,0], oscDetSemi:[0,-1,0], pwm:[0.5, 0.3, 0.5],
     vol:0.85, bpm:120, bars:2, attack:0.005, decay:0.25, sustain:0.6, release:0.1,
     cutoff:500, reso:8, filterEnv:0.9, filterDecay:0.2,
     lfoRate:6, lfoAmount:0.2, lfoTarget:"filter",
@@ -1115,7 +1130,7 @@ const presets = {
     pattern:[[0,48],[4,48],[8,48],[12,60],[16,48],[20,48],[24,55],[28,55]]
   },
   "🫧 Bobler": {
-    oscOn:[true,true,false], oscWave:["triangle","sine","sawtooth"], oscVol:[0.8,0.4,0], oscDet:[0,12,0], pwm:[0.5, 0.5, 0.5],
+    oscOn:[true,true,false], oscWave:["triangle","sine","sawtooth"], oscVol:[0.8,0.4,0], oscDetFine:[0,12,0], oscDetSemi:[0,0,0], pwm:[0.5, 0.5, 0.5],
     vol:0.8, bpm:128, bars:2, attack:0.01, decay:0.3, sustain:0.4, release:0.4,
     cutoff:6000, reso:3, filterEnv:0.5, filterDecay:0.3,
     lfoRate:7, lfoAmount:0.5, lfoTarget:"pitch",
@@ -1123,7 +1138,7 @@ const presets = {
     pattern:[[0,64],[6,67],[8,69],[14,71],[16,67],[22,64],[24,62],[30,60]]
   },
   "🌪️ Vill ekstrem": {
-    oscOn:[true,true,true], oscWave:["sawtooth","square","sawtooth"], oscVol:[0.55,0.4,0.45], oscDet:[0,900,-900], pwm:[0.1,0.9,0.5],
+    oscOn:[true,true,true], oscWave:["sawtooth","square","sawtooth"], oscVol:[0.55,0.4,0.45], oscDetFine:[0,0,0], oscDetSemi:[0,9,-9], pwm:[0.1,0.9,0.5],
     vol:0.8, bpm:128, bars:2, attack:0.005, decay:0.3, sustain:0.6, release:0.15,
     cutoff:3000, reso:22, filterEnv:0.8, filterDecay:0.3,
     lfoRate:5, lfoAmount:0.7, lfoTarget:"pwm", lfoOn:true,
@@ -1131,7 +1146,7 @@ const presets = {
     pattern:[[0,48],[2,48],[4,55],[6,48],[8,60],[10,48],[12,55],[14,62],[16,48],[18,51],[20,48],[22,55],[24,62],[26,60],[28,67],[30,62]]
   },
   "👻 Skummel bass": {
-    oscOn:[true,true,false], oscWave:["square","sawtooth","sawtooth"], oscVol:[0.8,0.3,0], oscDet:[0,-7,0], pwm:[0.5, 0.5, 0.5],
+    oscOn:[true,true,false], oscWave:["square","sawtooth","sawtooth"], oscVol:[0.8,0.3,0], oscDetFine:[0,-7,0], oscDetSemi:[0,0,0], pwm:[0.5, 0.5, 0.5],
     vol:0.8, bpm:90, bars:2, attack:0.005, decay:0.4, sustain:0.5, release:0.2,
     cutoff:300, reso:12, filterEnv:0.4, filterDecay:0.5,
     lfoRate:2, lfoAmount:0.3, lfoTarget:"filter",
